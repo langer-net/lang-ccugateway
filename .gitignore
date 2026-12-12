@@ -27,3 +27,7 @@ rustc-ice-*.txt
 # Added by cargo
 
 /target
+
+# Recorded CCU data stays local, see README
+fixtures/*
+!fixtures/.gitkeep

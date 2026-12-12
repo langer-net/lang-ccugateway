@@ -32,3 +32,39 @@ let ccu = lang_devccu::DevCcu::start(&["HmIP-SWSD"])?;
 
 To bump godevccu, edit `VERSION` and the four checksums at the top of
 `tools/godevccu`; nothing else pins the version.
+
+## Recording fixtures from a real CCU
+
+`fixtures/ccu3/` holds raw responses from a real CCU3. Parser tests read
+them as input. The data is not committed: git ignores everything in
+`fixtures/` except `.gitkeep`, because the responses describe a real
+household. Record your own copy:
+
+```sh
+CCU_HOST=<ccu_ip> CCU_USER=<user> CCU_PASSWORD=<password> tools/record_fixtures.py
+```
+
+The recorder needs Python 3.12 or newer and makes read-only calls. It
+replaces `fixtures/ccu3/` as a whole, so files for device types that are
+gone disappear. A second run against an unchanged CCU changes nothing.
+
+Each interface directory has `listDevices.xml` and, under
+`getParamsetDescription/<device type>/`, one file per channel type and
+paramset key. `device` stands for the device itself.
+`Device.listAllDetail.json` comes from JSON-RPC and needs the login.
+Without `CCU_USER` and `CCU_PASSWORD`, the recorder skips it and keeps an
+existing file. `CCU_JSON_PORT` sets the web server port and defaults to 80.
+
+The recorder replaces every serial and `RF_ADDRESS` with a fake before it
+writes a file. BidCos serials become `FIX0000001` and up, and HmIP serials
+become `FEED0000000001` and up. It does not store the mapping. Device
+names, the device inventory and firmware versions stay as recorded.
+
+To check a recorded tree offline:
+
+```sh
+tools/record_fixtures.py --check
+```
+
+The check fails on any serial or `RF_ADDRESS` outside the fake range.
+Use `--out <dir>` to record or check another directory.
