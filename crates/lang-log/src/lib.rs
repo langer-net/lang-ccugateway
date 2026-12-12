@@ -126,7 +126,6 @@ macro_rules! trace {
     };
 }
 
-/// Writes one record to stderr if `level` is enabled; called by the logging macros.
 #[doc(hidden)]
 pub fn __log(level: Level, target: &str, args: fmt::Arguments<'_>) {
     if level > self::level() {
@@ -153,7 +152,6 @@ fn format_line(time: SystemTime, level: Level, target: &str, args: fmt::Argument
     line
 }
 
-// Howard Hinnant's civil_from_days, restricted to days on or after 1970-01-01.
 fn civil_from_days(days: u64) -> (u64, u64, u64) {
     let z = days + 719_468;
     let era = z / 146_097;
