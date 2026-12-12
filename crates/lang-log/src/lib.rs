@@ -1,9 +1,11 @@
 //! Minimal logger.
 
 use std::error::Error;
-use std::fmt;
+use std::fmt::{self, Write as _};
+use std::io::{self, Write as _};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Severity of a log record, from most to least severe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -77,9 +79,101 @@ pub fn level() -> Level {
     Level::ALL[usize::from(MAX_LEVEL.load(Ordering::Relaxed))]
 }
 
+/// Writes one record to stderr if `level` is enabled; called by the logging macros.
+#[doc(hidden)]
+pub fn __log(level: Level, target: &str, args: fmt::Arguments<'_>) {
+    if level > self::level() {
+        return;
+    }
+    let line = format_line(SystemTime::now(), level, target, args);
+    let _ = io::stderr().lock().write_all(line.as_bytes());
+}
+
+fn format_line(time: SystemTime, level: Level, target: &str, args: fmt::Arguments<'_>) -> String {
+    let since_epoch = time.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let secs = since_epoch.as_secs();
+    let (year, month, day) = civil_from_days(secs / 86_400);
+    let secs_of_day = secs % 86_400;
+    let mut line = String::with_capacity(64);
+    let _ = writeln!(
+        line,
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z {level:<5} {target}: {args}",
+        secs_of_day / 3600,
+        secs_of_day / 60 % 60,
+        secs_of_day % 60,
+        since_epoch.subsec_millis(),
+    );
+    line
+}
+
+// Howard Hinnant's civil_from_days, restricted to days on or after 1970-01-01.
+fn civil_from_days(days: u64) -> (u64, u64, u64) {
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z % 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    (year, month, day)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+
+    fn line_at(millis_since_epoch: u64, level: Level) -> String {
+        let time = UNIX_EPOCH + Duration::from_millis(millis_since_epoch);
+        format_line(
+            time,
+            level,
+            "lang_http::client",
+            format_args!("got {}", 200),
+        )
+    }
+
+    #[test]
+    fn formats_unix_epoch() {
+        assert_eq!(
+            line_at(0, Level::Info),
+            "1970-01-01T00:00:00.000Z INFO  lang_http::client: got 200\n"
+        );
+    }
+
+    #[test]
+    fn formats_known_instant_with_milliseconds() {
+        assert_eq!(
+            line_at(1_797_070_272_345, Level::Info),
+            "2026-12-12T10:11:12.345Z INFO  lang_http::client: got 200\n"
+        );
+    }
+
+    #[test]
+    fn formats_leap_days() {
+        assert_eq!(
+            line_at(1_709_251_199_999, Level::Error),
+            "2024-02-29T23:59:59.999Z ERROR lang_http::client: got 200\n"
+        );
+        assert_eq!(
+            line_at(951_782_400_000, Level::Debug),
+            "2000-02-29T00:00:00.000Z DEBUG lang_http::client: got 200\n"
+        );
+    }
+
+    #[test]
+    fn rolls_over_to_the_next_year() {
+        assert_eq!(
+            line_at(946_684_799_000, Level::Warn),
+            "1999-12-31T23:59:59.000Z WARN  lang_http::client: got 200\n"
+        );
+        assert_eq!(
+            line_at(946_684_800_000, Level::Trace),
+            "2000-01-01T00:00:00.000Z TRACE lang_http::client: got 200\n"
+        );
+    }
 
     #[test]
     fn levels_are_ordered_from_error_to_trace() {
