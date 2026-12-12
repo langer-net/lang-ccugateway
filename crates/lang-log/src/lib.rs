@@ -1,4 +1,11 @@
-//! Minimal logger.
+//! Minimal logger that writes one line per record to stderr, such as
+//! `2026-12-12T10:11:12.345Z INFO  lang_http::client: message`.
+//!
+//! ```
+//! lang_log::set_level("debug".parse().unwrap());
+//! lang_log::info!("listening on port {}", 8080);
+//! lang_log::trace!("not emitted at debug level");
+//! ```
 
 use std::error::Error;
 use std::fmt::{self, Write as _};
@@ -77,6 +84,46 @@ pub fn set_level(level: Level) {
 /// Returns the most verbose level that is emitted; `Info` until [`set_level`] is called.
 pub fn level() -> Level {
     Level::ALL[usize::from(MAX_LEVEL.load(Ordering::Relaxed))]
+}
+
+/// Logs a `format!`-style message at [`Level::Error`].
+#[macro_export]
+macro_rules! error {
+    ($($arg:tt)+) => {
+        $crate::__log($crate::Level::Error, ::core::module_path!(), ::core::format_args!($($arg)+))
+    };
+}
+
+/// Logs a `format!`-style message at [`Level::Warn`].
+#[macro_export]
+macro_rules! warn {
+    ($($arg:tt)+) => {
+        $crate::__log($crate::Level::Warn, ::core::module_path!(), ::core::format_args!($($arg)+))
+    };
+}
+
+/// Logs a `format!`-style message at [`Level::Info`].
+#[macro_export]
+macro_rules! info {
+    ($($arg:tt)+) => {
+        $crate::__log($crate::Level::Info, ::core::module_path!(), ::core::format_args!($($arg)+))
+    };
+}
+
+/// Logs a `format!`-style message at [`Level::Debug`].
+#[macro_export]
+macro_rules! debug {
+    ($($arg:tt)+) => {
+        $crate::__log($crate::Level::Debug, ::core::module_path!(), ::core::format_args!($($arg)+))
+    };
+}
+
+/// Logs a `format!`-style message at [`Level::Trace`].
+#[macro_export]
+macro_rules! trace {
+    ($($arg:tt)+) => {
+        $crate::__log($crate::Level::Trace, ::core::module_path!(), ::core::format_args!($($arg)+))
+    };
 }
 
 /// Writes one record to stderr if `level` is enabled; called by the logging macros.
